@@ -65,6 +65,19 @@ footer{padding:38px 20px;text-align:center;background:var(--navy);color:var(--cr
 footer p{font-size:15px;line-height:1.8;color:#e0d7ca}
 footer .monogram{font-size:35px;color:#d0b99c;font-style:italic}
 @media(max-width:650px){nav{gap:14px;font-size:9px}.hero{min-height:75vh}.detail-grid,.attire-grid{grid-template-columns:1fr}.photos{grid-template-columns:repeat(2,1fr);gap:8px}.photos figure:first-child img{aspect-ratio:4/5}.attire-card{padding:25px 20px}section{padding:65px 18px}}
+
+/* Guest verification and RSVP slider */
+[hidden]{display:none!important}
+.verified-note{padding:13px 15px;background:#f1eee6;border-left:3px solid var(--brown);color:var(--navy);font:14px/1.6 Georgia,serif}
+.attendance-control{padding:18px;border:1px solid #c9b9a4;background:#fffefa}
+.attendance-control input[type="range"]{display:block;width:100%;margin:22px 0 8px;padding:0;accent-color:var(--navy);cursor:pointer}
+.slider-labels{display:flex;justify-content:space-between;gap:12px;color:var(--navy);font:12px Arial,sans-serif}
+button:disabled{opacity:.6;cursor:wait}
+.secondary-button{background:transparent;color:var(--navy);border:1px solid #c9b9a4}
+.secondary-button:hover{background:#eee8dd}
+#verifyStatus[data-state="error"],#rsvpStatus[data-state="error"]{color:#9b3434}
+#verifyStatus[data-state="success"]{color:#315b42}
+
 </style>
 </head>
 <body>
@@ -151,17 +164,31 @@ footer .monogram{font-size:35px;color:#d0b99c;font-style:italic}
 <p class="copy">Please enter your full name, let us know if you can join, and help us come up with a fun wedding hashtag! Kindly reply by <span style="white-space:nowrap">December 5</span>.</p>
 <div class="rsvp-box">
 <p class="copy" style="margin-bottom:20px">We have thoughtfully reserved a place for each invited guest. Thank you for honoring your invitation and helping us keep this celebration intimate.</p>
-<form id="rsvpForm">
-<label>Your full name<input autocomplete="name" name="guestName" placeholder="Enter your full name" required="" type="text"/></label>
-<label>Drop your wedding hashtag idea<input name="weddingHashtag" placeholder="#AnnFinallyGotHerVin" required="" type="text"/></label>
+<form id="guestVerifyForm" novalidate>
+<label for="guestName">Your full name
+<input autocomplete="name" id="guestName" name="guestName" placeholder="Enter your full name" required type="text"/>
+</label>
+<button id="verifyButton" type="submit">Check invitation</button>
+<p class="smallprint" id="verifyStatus" aria-live="polite" style="margin:0;text-align:left"></p>
+</form>
+
+<form id="rsvpForm" hidden>
+<input id="verifiedGuestName" name="guestName" type="hidden"/>
+<div class="verified-note" role="status">Your name is on the guest list. Please complete your RSVP below. ❤️</div>
+
+<div class="attendance-control">
+<label for="attendanceSlider">Will you be celebrating with us?</label>
+<input aria-describedby="attendanceHelp attendanceValue" id="attendanceSlider" max="2" min="0" step="1" type="range" value="1"/>
+<div class="slider-labels"><span>Not attending</span><span>Attending</span></div>
+<p class="smallprint" id="attendanceValue" aria-live="polite" style="text-align:left;margin:8px 0 0">Slide left or right to choose your answer.</p>
+<p class="smallprint" id="attendanceHelp" style="text-align:left;margin:0">Please move the slider to select your response.</p>
+</div>
+
+<div id="attendingFields" hidden>
+<label for="weddingHashtag">Drop your wedding hashtag idea
+<input id="weddingHashtag" name="weddingHashtag" placeholder="#AnnFinallyGotHerVin" type="text"/>
+</label>
 <p class="smallprint" style="margin-top:-8px;text-align:left">Be creative, funny, or sweet — suggest a hashtag we can use for our wedding!</p>
-<div>
-<label>Will you be attending?</label>
-<div class="radio-row">
-<label><input name="response" required="" type="radio" value="Accepts"/> Joyfully accepts</label>
-<label><input name="response" type="radio" value="Declines"/> Regretfully declines</label>
-</div>
-</div>
 <div>
 <label>If attending, please select your stay</label>
 <div class="radio-row">
@@ -169,9 +196,12 @@ footer .monogram{font-size:35px;color:#d0b99c;font-style:italic}
 <label><input name="stay" type="radio" value="Overnight"/> Overnight</label>
 </div>
 </div>
-<button type="submit">Send my RSVP</button>
+</div>
+
+<button id="submitRsvpButton" type="submit">Send my RSVP</button>
+<button class="secondary-button" id="changeNameButton" type="button">Use a different name</button>
 </form>
-<p class="smallprint" id="rsvpStatus" aria-live="polite">Your RSVP will be saved securely to the couple’s response spreadsheet when you submit.</p>
+<p class="smallprint" id="rsvpStatus" aria-live="polite">Your invitation will be checked against our guest list before you can RSVP.</p>
 </div>
 </div>
 </section>
@@ -180,44 +210,189 @@ footer .monogram{font-size:35px;color:#d0b99c;font-style:italic}
 <p>We can't wait to celebrate with you.<br/>December 18, 2026 · 3:00 PM · Casa Alicia, Binangonan</p>
 </footer>
 <script>
+/*
+ * IMPORTANT:
+ * This must be the deployed Web App URL ending in /exec, not the Apps
+ * Script editor URL. If you created a new deployment, replace this URL.
+ */
 const RSVP_ENDPOINT = 'https://script.google.com/macros/s/AKfycbwTsMSgT_K3mKehwj2XbYb0eClrpcMvmx-WrCQyVr7DJLtiimJYUUQTWu69Bzy2GlU/exec';
 
-document.getElementById('rsvpForm').addEventListener('submit', async function(event){
+const verifyForm = document.getElementById('guestVerifyForm');
+const rsvpForm = document.getElementById('rsvpForm');
+const guestNameInput = document.getElementById('guestName');
+const verifyButton = document.getElementById('verifyButton');
+const verifyStatus = document.getElementById('verifyStatus');
+const rsvpStatus = document.getElementById('rsvpStatus');
+const slider = document.getElementById('attendanceSlider');
+const attendanceValue = document.getElementById('attendanceValue');
+const attendingFields = document.getElementById('attendingFields');
+const submitButton = document.getElementById('submitRsvpButton');
+
+function setStatus(element, message, state) {
+  element.textContent = message;
+  if (state) element.dataset.state = state;
+  else delete element.dataset.state;
+}
+
+function verifyGuestWithJsonp(name) {
+  return new Promise((resolve, reject) => {
+    const callbackName = 'rsvpVerify_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+    const script = document.createElement('script');
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('Verification timed out. Please try again.'));
+    }, 15000);
+
+    function cleanup() {
+      window.clearTimeout(timeout);
+      delete window[callbackName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    window[callbackName] = function(result) {
+      cleanup();
+      resolve(result);
+    };
+
+    script.onerror = function() {
+      cleanup();
+      reject(new Error('Could not contact the guest list. Please try again.'));
+    };
+
+    const params = new URLSearchParams({
+      action: 'verify',
+      name: name,
+      callback: callbackName
+    });
+    script.src = RSVP_ENDPOINT + '?' + params.toString();
+    document.body.appendChild(script);
+  });
+}
+
+verifyForm.addEventListener('submit', async function(event) {
   event.preventDefault();
-  const form = event.currentTarget;
-  const data = new FormData(form);
-  const status = document.getElementById('rsvpStatus');
-  const submitButton = form.querySelector('button[type="submit"]');
-  if (RSVP_ENDPOINT.includes('PASTE_YOUR_')) {
-    status.textContent = 'The RSVP form is not connected yet. Please contact the couple directly.';
+  const name = guestNameInput.value.trim().replace(/\s+/g, ' ');
+
+  if (!name) {
+    setStatus(verifyStatus, 'Please enter your full name.', 'error');
+    guestNameInput.focus();
     return;
   }
+
+  verifyButton.disabled = true;
+  verifyButton.textContent = 'Checking…';
+  setStatus(verifyStatus, 'Checking your name against the guest list…');
+
+  try {
+    const result = await verifyGuestWithJsonp(name);
+
+    if (!result || result.ok !== true) {
+      throw new Error((result && result.error) || 'Unable to verify your invitation.');
+    }
+
+    if (!result.found) {
+      setStatus(verifyStatus, 'Sorry, your name is not on the guest list. Please check the spelling or contact the couple.', 'error');
+      return;
+    }
+
+    document.getElementById('verifiedGuestName').value = name;
+    verifyForm.hidden = true;
+    rsvpForm.hidden = false;
+    setStatus(rsvpStatus, 'Your name has been verified. Please complete your RSVP below.', 'success');
+    rsvpForm.scrollIntoView({behavior: 'smooth', block: 'center'});
+  } catch (error) {
+    setStatus(verifyStatus, error.message || 'Verification failed. Please try again.', 'error');
+  } finally {
+    verifyButton.disabled = false;
+    verifyButton.textContent = 'Check invitation';
+  }
+});
+
+function updateAttendanceSelection() {
+  const value = Number(slider.value);
+  if (value === 0) {
+    attendanceValue.textContent = 'You selected: Not attending.';
+    attendingFields.hidden = true;
+    document.getElementById('weddingHashtag').required = false;
+    document.querySelectorAll('input[name="stay"]').forEach(input => input.required = false);
+  } else if (value === 2) {
+    attendanceValue.textContent = 'You selected: Joyfully attending!';
+    attendingFields.hidden = false;
+    document.getElementById('weddingHashtag').required = true;
+    document.querySelectorAll('input[name="stay"]').forEach(input => input.required = true);
+  } else {
+    attendanceValue.textContent = 'Slide left for Not attending or right for Attending.';
+    attendingFields.hidden = true;
+    document.getElementById('weddingHashtag').required = false;
+    document.querySelectorAll('input[name="stay"]').forEach(input => input.required = false);
+  }
+}
+slider.addEventListener('input', updateAttendanceSelection);
+
+document.getElementById('changeNameButton').addEventListener('click', function() {
+  rsvpForm.reset();
+  rsvpForm.hidden = true;
+  verifyForm.hidden = false;
+  guestNameInput.value = '';
+  setStatus(verifyStatus, '');
+  setStatus(rsvpStatus, 'Your invitation will be checked against our guest list before you can RSVP.');
+  guestNameInput.focus();
+});
+
+rsvpForm.addEventListener('submit', async function(event) {
+  event.preventDefault();
+
+  const selected = Number(slider.value);
+  if (selected === 1) {
+    setStatus(rsvpStatus, 'Please move the slider to choose whether you will attend.', 'error');
+    slider.focus();
+    return;
+  }
+
+  const response = selected === 2 ? 'Accepts' : 'Declines';
+  const guestName = document.getElementById('verifiedGuestName').value;
+
+  if (response === 'Accepts' && !rsvpForm.reportValidity()) return;
+
   submitButton.disabled = true;
   submitButton.textContent = 'Sending…';
+  setStatus(rsvpStatus, 'Sending your RSVP…');
+
   const payload = {
-    guestName: data.get('guestName'),
-    weddingHashtag: data.get('weddingHashtag'),
-    response: data.get('response'),
-    stay: data.get('stay') || 'Not specified'
+    guestName: guestName,
+    response: response,
+    weddingHashtag: document.getElementById('weddingHashtag').value.trim(),
+    stay: response === 'Accepts'
+      ? ((new FormData(rsvpForm)).get('stay') || '')
+      : ''
   };
+
   try {
-    // no-cors mode allows the browser to submit to Apps Script; response is opaque,
-    // so show a submitted message after the request is sent.
+    /*
+     * Apps Script re-checks the guest against Guest List inside saveRsvp_().
+     * no-cors means the browser cannot read the JSON response; this confirms
+     * the request was sent, not that the server returned ok:true.
+     */
     await fetch(RSVP_ENDPOINT, {
       method: 'POST',
       mode: 'no-cors',
       headers: {'Content-Type': 'text/plain;charset=utf-8'},
       body: JSON.stringify(payload)
     });
-    status.textContent = 'Thank you! Your RSVP has been submitted. ❤️';
-    form.reset();
+
+    setStatus(rsvpStatus, 'Your RSVP request has been sent. Thank you! ❤️');
+    rsvpForm.reset();
+    slider.value = '1';
+    updateAttendanceSelection();
   } catch (error) {
-    status.textContent = 'Something went wrong. Please try again or contact the couple.';
+    setStatus(rsvpStatus, 'We could not send your RSVP. Please try again or contact the couple.', 'error');
   } finally {
     submitButton.disabled = false;
     submitButton.textContent = 'Send my RSVP';
   }
 });
+
+updateAttendanceSelection();
 </script>
 </body>
 </html>
