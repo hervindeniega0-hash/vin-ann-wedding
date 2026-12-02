@@ -178,10 +178,10 @@ button:disabled{opacity:.6;cursor:wait}
 
 <div class="attendance-control">
 <label for="attendanceSlider">Will you be celebrating with us?</label>
-<input aria-describedby="attendanceHelp attendanceValue" id="attendanceSlider" max="2" min="0" step="1" type="range" value="1"/>
-<div class="slider-labels"><span>Not attending</span><span>Attending</span></div>
-<p class="smallprint" id="attendanceValue" aria-live="polite" style="text-align:left;margin:8px 0 0">Slide left or right to choose your answer.</p>
-<p class="smallprint" id="attendanceHelp" style="text-align:left;margin:0">Please move the slider to select your response.</p>
+<input aria-describedby="attendanceHelp attendanceValue" id="attendanceSlider" max="1" min="0" step="1" type="range" value="1"/>
+<div class="slider-labels"><span>Decline</span><span>Accept</span></div>
+<p class="smallprint" id="attendanceValue" aria-live="polite" style="text-align:left;margin:8px 0 0">Your selection: Accept</p>
+<p class="smallprint" id="attendanceHelp" style="text-align:left;margin:0">Slide left to decline or right to accept the invitation.</p>
 </div>
 
 <div id="attendingFields" hidden>
@@ -309,19 +309,14 @@ verifyForm.addEventListener('submit', async function(event) {
 });
 
 function updateAttendanceSelection() {
-  const value = Number(slider.value);
-  if (value === 0) {
-    attendanceValue.textContent = 'You selected: Not attending.';
-    attendingFields.hidden = true;
-    document.getElementById('weddingHashtag').required = false;
-    document.querySelectorAll('input[name="stay"]').forEach(input => input.required = false);
-  } else if (value === 2) {
-    attendanceValue.textContent = 'You selected: Joyfully attending!';
+  const accepting = Number(slider.value) === 1;
+  if (accepting) {
+    attendanceValue.textContent = 'Your selection: Accept — we can’t wait to celebrate with you!';
     attendingFields.hidden = false;
     document.getElementById('weddingHashtag').required = true;
     document.querySelectorAll('input[name="stay"]').forEach(input => input.required = true);
   } else {
-    attendanceValue.textContent = 'Slide left for Not attending or right for Attending.';
+    attendanceValue.textContent = 'Your selection: Decline — thank you for letting us know.';
     attendingFields.hidden = true;
     document.getElementById('weddingHashtag').required = false;
     document.querySelectorAll('input[name="stay"]').forEach(input => input.required = false);
@@ -342,14 +337,7 @@ document.getElementById('changeNameButton').addEventListener('click', function()
 rsvpForm.addEventListener('submit', async function(event) {
   event.preventDefault();
 
-  const selected = Number(slider.value);
-  if (selected === 1) {
-    setStatus(rsvpStatus, 'Please move the slider to choose whether you will attend.', 'error');
-    slider.focus();
-    return;
-  }
-
-  const response = selected === 2 ? 'Accepts' : 'Declines';
+  const response = Number(slider.value) === 1 ? 'Accepts' : 'Declines';
   const guestName = document.getElementById('verifiedGuestName').value;
 
   if (response === 'Accepts' && !rsvpForm.reportValidity()) return;
